@@ -107,8 +107,11 @@ groups, so the remaining error is not due to a small number of groups.
 
 *Left: regret against the exact predictive as a function of the context
 size of the new group; thin lines are the 5 training seeds, thick lines
-their average. The grey area marks the sizes seen in training. Right:
-median predictive variance announced by the network. 20,000 training
+their average; the open circles are the mean aggregation trained four
+times longer (3 seeds). The dashed grey curve is the context error and
+the dotted red curve the best predictor with a fixed weight and a fixed
+variance (see below). The grey area marks the sizes seen in training.
+Right: median predictive variance announced by the network. 20,000 training
 steps of 256 groups; 20,000 test groups per point; `mu = 0`,
 `tau = sigma = 1`.*
 
@@ -118,7 +121,7 @@ steps of 256 groups; 20,000 test groups per point; `mu = 0`,
   under-confident for long contexts and over-confident for short ones
   (1.38 against 1.50 with one observation).
 - **Its regret is 35 to 200 times that of the same network given the
-  size.** Inside the training range the regret is 0.0018 to 0.028 for
+  size.** Inside the training range the regret is 0.0018 to 0.027 for
   the mean, against 0.00005 to 0.00014 for the mean with the size
   appended. The control shows this is not a lack of capacity: trained on
   contexts of 5 observations only, the mean aggregation reaches a regret
@@ -126,12 +129,12 @@ steps of 256 groups; 20,000 test groups per point; `mu = 0`,
 - **The network is not fully blind to the size.** The best predictor
   that uses the context average with a fixed weight and a fixed variance
   has a regret of 0.124 with one observation (see `size_blind_regret`);
-  the network reaches 0.028. It picks up a cue from the spread of the
+  the network reaches 0.027. It picks up a cue from the spread of the
   context: a single observation has no spread at all.
 - **Longer training sharpens that cue for one observation, not for
-  two.** With four times more steps (3 seeds) the regret falls from
-  0.028 to 0.0035 with one observation, stays at 0.015 with two and
-  0.0085 with three, and is roughly halved from 10 observations on. It
+  two.** With four times more steps the regret falls from 0.028 to
+  0.0035 with one observation (same 3 seeds), stays at 0.015 with two
+  and 0.0086 with three, and is roughly halved from 10 observations on. It
   remains 17 to 110 times above the mean with the size appended.
 - **The sum works inside the training range and breaks outside.** Its
   regret is about 0.0002 up to 20 observations, 0.031 at 40 and 0.71 at
@@ -189,21 +192,22 @@ For a context of 5 observations (medians over 5 collections):
   groups**: a factor of about 90 for empirical Bayes and 200 for the
   neural process when `m` is multiplied by 100. Five collections per
   point do not allow a finer statement on the exponent.
-- **Below about 100 groups the error of the network exceeds the context
+- **With very few groups the error of the network exceeds the context
   error.** With 10 groups its regret (0.36) is almost five times the
   context error (0.077): the learned prior hurts more than a short
-  context does. From 100 groups on it is below (0.011).
+  context does. With 30 groups the two are of the same size (0.068), and
+  from 100 groups on the regret is well below (0.011).
 - **Early stopping is decisive with few groups and useless with many.**
   Without it the regret is 1.17 with 10 groups and 0.22 with 30, about
-  three times worse; from 300 groups on, training to the end on all
-  groups is slightly better than holding a fifth out.
+  three times worse. With 300 and 1000 groups, training to the end is
+  slightly better than stopping early, and with 3000 the two coincide.
 
 Cautions: 5 collections of groups per point, with a wide spread for
 small `m` (the dots); 5,000 training steps, so at 3000 groups part of
 the remaining regret may come from the short training rather than from
-the number of groups (with unlimited groups and 6,000 steps a pilot run
-gave about 0.0001). The comparison favours empirical Bayes by
-construction: the model is the one it assumes.
+the number of groups, which these runs do not separate. The comparison
+favours empirical Bayes by construction: the model is the one it
+assumes.
 
 ## A measure borrowed from Fortini et al. (2026)
 
@@ -212,10 +216,10 @@ from its successive predictions alone, following the predictive central
 limit theorem of Fortini et al. (2026). Applied to the exact predictive
 of the Gaussian model, the resulting 95 % interval covers the true group
 mean in 92.1 % of 20,000 replications with 20 observations, 94.4 % with
-100 and 95.0 % with 500 (`scripts/check_predictive_clt.py`). The theorem is stated for bounded observations
-and a distribution function; its use for a Gaussian mean is an
-extrapolation checked by this simulation only. It has not yet been
-applied to the neural process.
+100 and 95.0 % with 500 (`scripts/check_predictive_clt.py`). The theorem
+is stated for bounded observations and a distribution function; its use
+for a Gaussian mean is an extrapolation checked by this simulation only.
+It has not yet been applied to the neural process.
 
 ## Limits
 
@@ -236,8 +240,8 @@ questions that the simulations cannot settle.
 
 1. **What governs the constant in front of `1/m`?** Empirical Bayes
    estimates 2 parameters and its regret is at most of the order of
-   `1/m`. The
-   network is 4 to 260 times worse depending on the context size. Is
+   `1/m`. The network is 4 to 260 times worse depending on the context
+   size. Is
    there an effective number of parameters of the learned prediction
    rule that explains the factor, and does it grow with the context
    sizes covered?
@@ -256,7 +260,8 @@ questions that the simulations cannot settle.
    empirical Bayes is well specified and wins. With a common
    distribution made of atoms (step 5), the Gaussian plug-in is
    misspecified and its regret does not vanish in general, while the
-   network can in principle adapt. Where is the crossover in the number of groups?
+   network can in principle adapt. Where is the crossover in the number
+   of groups?
 5. **Can the uncertainty of the network be audited from its predictions
    alone?** The predictive central limit theorem of Fortini et al.
    (2026) gives a way to do so for sequences that are asymptotically
