@@ -41,4 +41,4 @@ ignore = ["D105", "D107"]
 convention = "numpy"
 
 [tool.ruff.lint.isort]
-known-first-party = ["hbnp", "run_eb_regret", "run_np_context_size"]
+known-first-party = ["hbnp", "run_eb_regret", "run_np_context_size", "run_np_few_groups"]

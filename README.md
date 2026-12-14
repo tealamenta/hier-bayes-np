@@ -20,13 +20,13 @@ predictor can be measured against a known reference.
 | --- | --- | --- |
 | 1 | Gaussian two-level model, exact references, error measures | done |
 | 2 | A neural process on the Gaussian model: does it recover the context size? | done |
-| 3 | One observation per group: regret and its plateau | to do |
-| 4 | Common distribution with atoms; functions drawn from a Gaussian process | to do |
-| 5 | Further failure experiments: few training groups, small summary, shifted common distribution | to do |
+| 3 | Few training groups: the neural process against empirical Bayes | done |
+| 4 | One observation per group: regret and its plateau | to do |
+| 5 | Common distribution with atoms; functions drawn from a Gaussian process | to do |
+| 6 | Common distribution outside the training family | to do |
 
-Steps 1 and 2 are implemented. Both use one model and one parameter
-setting, and the network of step 2 is trained on an unlimited supply of
-groups.
+Steps 1 to 3 are implemented, on one model and one parameter setting.
+The open questions they raise are listed at the end.
 
 ## The Gaussian two-level model
 
@@ -152,6 +152,59 @@ And variants exist that aggregate by a sum of precisions (Volpp et al.,
 2021, used by Rochussen and Fortuin, 2026), which this argument does not
 concern.
 
+## Third result: with few groups the neural process is far behind empirical Bayes, and both improve with the number of groups
+
+Step 2 gave the network an unlimited supply of groups. Here it only
+sees a fixed collection of `m` groups of 10 observations, as a
+practitioner would. The network uses the mean with the context size
+appended, the best aggregation of step 2. A fifth of the groups is held
+out for early stopping. The empirical Bayes plug-in of step 1 is fitted
+on the same `m` groups.
+
+![Regret against the number of training groups](figures/np_few_groups.png)
+
+*Regret on new groups as a function of the number of training groups,
+for contexts of 1, 5 and 9 observations. Dots are the 5 collections of
+groups drawn for each `m`, lines their median. The dotted line is the
+context error, the error of the exact predictive itself. 5,000 training
+steps; 20,000 test groups per point.*
+
+For a context of 5 observations (medians over 5 collections):
+
+| training groups | empirical Bayes | neural process, early stopping | neural process, no early stopping |
+| --- | --- | --- | --- |
+| 10 | 0.0064 | 0.36 | 1.17 |
+| 30 | 0.0009 | 0.068 | 0.22 |
+| 100 | 0.0005 | 0.011 | 0.020 |
+| 300 | 0.00007 | 0.0057 | 0.0043 |
+| 1000 | 0.00003 | 0.0011 | 0.0008 |
+| 3000 | 0.00001 | 0.00034 | 0.00035 |
+
+- **The neural process needs many more groups for the same accuracy.**
+  Its regret is 23 to 85 times that of empirical Bayes for a context of
+  5 observations (4 to 15 times for 1 observation, 46 to 260 times for
+  9). Empirical Bayes estimates two numbers; the network has to learn
+  the whole prediction rule.
+- **Both regrets fall at least as fast as `1/m` between 30 and 3000
+  groups**: a factor of about 90 for empirical Bayes and 200 for the
+  neural process when `m` is multiplied by 100. Five collections per
+  point do not allow a finer statement on the exponent.
+- **Below about 100 groups the error of the network exceeds the context
+  error.** With 10 groups its regret (0.36) is almost five times the
+  context error (0.077): the learned prior hurts more than a short
+  context does. From 100 groups on it is below (0.011).
+- **Early stopping is decisive with few groups and useless with many.**
+  Without it the regret is 1.17 with 10 groups and 0.22 with 30, about
+  three times worse; from 300 groups on, training to the end on all
+  groups is slightly better than holding a fifth out.
+
+Cautions: 5 collections of groups per point, with a wide spread for
+small `m` (the dots); 5,000 training steps, so at 3000 groups part of
+the remaining regret may come from the short training rather than from
+the number of groups (with unlimited groups and 6,000 steps a pilot run
+gave about 0.0001). The comparison favours empirical Bayes by
+construction: the model is the one it assumes.
+
 ## A measure borrowed from Fortini et al. (2026)
 
 `predictive_clt_variance` computes the epistemic variance of a predictor
@@ -173,8 +226,47 @@ applied to the neural process.
 - One small architecture (summary of dimension 16, two hidden layers of
   64 units), one optimiser setting, 20,000 or 80,000 steps. A negative
   result holds for that configuration.
-- The neural process sees an unlimited number of training groups; the
-  effect of few groups is not studied yet.
+- Step 3 uses 5 collections of groups per point and 5,000 training
+  steps.
+
+## Open questions
+
+The three results are measurements on one Gaussian model. They suggest
+questions that the simulations cannot settle.
+
+1. **What governs the constant in front of `1/m`?** Empirical Bayes
+   estimates 2 parameters and its regret is at most of the order of
+   `1/m`. The
+   network is 4 to 260 times worse depending on the context size. Is
+   there an effective number of parameters of the learned prediction
+   rule that explains the factor, and does it grow with the context
+   sizes covered?
+2. **Fixed group size, many groups.** The rates of Nguyen (2016) need
+   the number of groups and their size to grow together, and the case of
+   a fixed size is left open there. All experiments here are in that
+   open regime (10 or 20 observations per group). Is `1/m` the right
+   rate for the predictive regret of a new group in a non-parametric
+   model?
+3. **Which summaries allow the exact predictive at every context
+   size?** The mean hides the size, the sum breaks outside the training
+   range, the mean with the size appended works here. Is there a
+   characterisation of the aggregations for which the exact predictive
+   is representable uniformly in the context size, and learnable?
+4. **Does the neural process win when the model is not Gaussian?** Here
+   empirical Bayes is well specified and wins. With a common
+   distribution made of atoms (step 5), the Gaussian plug-in is
+   misspecified and its regret does not vanish in general, while the
+   network can in principle adapt. Where is the crossover in the number of groups?
+5. **Can the uncertainty of the network be audited from its predictions
+   alone?** The predictive central limit theorem of Fortini et al.
+   (2026) gives a way to do so for sequences that are asymptotically
+   exchangeable; its authors name partially exchangeable data, that is
+   grouped data, as the next step. Do the predictions of a neural
+   process inside a group satisfy the conditions of that theorem?
+6. **Latent variable and small summaries.** The network tested has no
+   latent variable and a summary of dimension 16 for a model with one
+   hidden number per group. What changes with the latent variant, and
+   when the summary is smaller than what the group distribution needs?
 
 ## Reproduce
 
@@ -185,6 +277,8 @@ python scripts/run_eb_regret.py         # about 1 minute, writes results/eb_regr
 python scripts/plot_eb_regret.py        # writes figures/eb_regret.png
 python scripts/run_np_context_size.py   # about 20 minutes on 2 cores, writes results/np_context_size.csv
 python scripts/plot_np_context_size.py  # writes figures/np_context_size.png
+python scripts/run_np_few_groups.py     # about 5 minutes on 2 cores, writes results/np_few_groups.csv
+python scripts/plot_np_few_groups.py    # writes figures/np_few_groups.png
 python scripts/check_predictive_clt.py  # prints the coverage table
 ```
 

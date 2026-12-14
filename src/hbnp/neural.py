@@ -211,3 +211,137 @@ def train(
         schedule.step()
         history.append(loss.item())
     return history
+
+
+def _gaussian_nll(mean, var, target) -> torch.Tensor:
+    return 0.5 * (torch.log(2 * torch.pi * var) + (target - mean) ** 2 / var)
+
+
+def validation_loss(
+    network: GaussianNeuralProcess, groups: torch.Tensor
+) -> float:
+    """Average predictive loss of the network on held-out groups.
+
+    For every context size ``k`` from 1 to ``n - 1`` the first ``k``
+    observations of each group form the context and the next one is the
+    target, so the value is deterministic.
+
+    Parameters
+    ----------
+    network : GaussianNeuralProcess
+        Network to evaluate.
+    groups : Tensor of shape (m, n)
+        Held-out groups, ``n >= 2`` observations each.
+
+    Returns
+    -------
+    float
+        Negative log-likelihood in nats, averaged over groups and
+        context sizes.
+    """
+    if groups.ndim != 2 or groups.shape[1] < 2:
+        raise ValueError("groups must have shape (m, n >= 2)")
+    network.eval()
+    total = 0.0
+    with torch.no_grad():
+        for k in range(1, groups.shape[1]):
+            mean, var = network(groups[:, :k])
+            total += _gaussian_nll(mean, var, groups[:, k]).mean().item()
+    network.train()
+    return total / (groups.shape[1] - 1)
+
+
+def train_on_groups(
+    network: GaussianNeuralProcess,
+    groups: np.ndarray,
+    steps: int,
+    seed: int,
+    validation: np.ndarray | None = None,
+    check_every: int = 100,
+    batch: int = 256,
+    lr: float = 1e-3,
+) -> dict:
+    """Train the network on a fixed, finite collection of groups.
+
+    Each step draws ``batch`` groups with replacement, shuffles the
+    observations of each, and uses the first ``k`` as context and the
+    next one as target, with ``k`` uniform between 1 and ``n - 1`` and
+    shared by the batch. When held-out groups are given, their loss is
+    computed every ``check_every`` steps and the network is left with
+    the weights that minimised it (early stopping); the weights of the
+    last step are returned as well.
+
+    Parameters
+    ----------
+    network : GaussianNeuralProcess
+        Network to train, modified in place.
+    groups : ndarray of shape (m, n)
+        Training groups, ``n >= 2`` observations each.
+    steps : int
+        Number of gradient steps.
+    seed : int
+        Seed of the sampling of batches.
+    validation : ndarray of shape (m_val, n_val), optional
+        Held-out groups used for early stopping.
+    check_every : int
+        Number of steps between two evaluations on the held-out groups.
+    batch : int
+        Groups per step.
+    lr : float
+        Initial learning rate of Adam, decayed to zero along a cosine.
+
+    Returns
+    -------
+    dict
+        ``"losses"``: training loss at each step; ``"checks"``: list of
+        ``(step, validation loss)``; ``"best_step"``: step of the kept
+        weights (``steps`` without validation); ``"last_state"``:
+        weights after the last step.
+    """
+    data = torch.as_tensor(np.asarray(groups), dtype=torch.float32)
+    if data.ndim != 2 or data.shape[0] < 1 or data.shape[1] < 2:
+        raise ValueError("groups must have shape (m >= 1, n >= 2)")
+    if steps < 1 or batch < 1 or check_every < 1:
+        raise ValueError("steps, batch and check_every must be positive")
+    held_out = None
+    if validation is not None:
+        held_out = torch.as_tensor(np.asarray(validation), dtype=torch.float32)
+    m, n = data.shape
+    stream = torch.Generator().manual_seed(seed)
+    optimiser = torch.optim.Adam(network.parameters(), lr=lr)
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, steps)
+    losses, checks = [], []
+    best_loss, best_step, best_state = float("inf"), steps, None
+    network.train()
+    for step in range(1, steps + 1):
+        rows = torch.randint(m, (batch,), generator=stream)
+        order = torch.rand(batch, n, generator=stream).argsort(dim=1)
+        y = data[rows].gather(1, order)
+        k = int(torch.randint(1, n, (1,), generator=stream))
+        mean, var = network(y[:, :k])
+        loss = _gaussian_nll(mean, var, y[:, k]).mean()
+        optimiser.zero_grad()
+        loss.backward()
+        optimiser.step()
+        schedule.step()
+        losses.append(loss.item())
+        if held_out is not None and (step % check_every == 0 or step == steps):
+            value = validation_loss(network, held_out)
+            checks.append((step, value))
+            if value < best_loss:
+                best_loss, best_step = value, step
+                best_state = {
+                    name: weight.clone()
+                    for name, weight in network.state_dict().items()
+                }
+    last_state = {
+        name: weight.clone() for name, weight in network.state_dict().items()
+    }
+    if best_state is not None:
+        network.load_state_dict(best_state)
+    return {
+        "losses": losses,
+        "checks": checks,
+        "best_step": best_step,
+        "last_state": last_state,
+    }
